@@ -3,6 +3,15 @@ const devices = require('./devices.config');
 const deviceType = process.env.DEVICE_TYPE || 'real';
 const device = devices[deviceType];
 
+//Package names for different environments
+const beta = "com.iouring.globecapital";
+const dev = "com.iouring.globecapital.dev";
+const oldprod = "com.globecapital.prod";
+
+//Activity names for different environments
+const betaActivity = "com.iouring.globecapital.MainActivity";
+const oldprodActivity = "com.globecapital.MainActivity";
+
 if (!device) {
     throw new Error(`Unknown DEVICE_TYPE "${deviceType}". Use "real" or "emulator".`);
 }
@@ -14,8 +23,8 @@ const capabilities = {
     'appium:automationName': 'UiAutomator2',
     'appium:deviceName': device.deviceName,
     'appium:udid': device.udid,
-    'appium:appPackage': 'com.iouring.globecapital',
-    'appium:appActivity': 'com.iouring.globecapital.MainActivity',
+    'appium:appPackage': beta,
+    'appium:appActivity': betaActivity,
     'appium:noReset': device.noReset,
     'appium:newCommandTimeout': 60,
     'appium:waitForIdleTimeout': 1000,

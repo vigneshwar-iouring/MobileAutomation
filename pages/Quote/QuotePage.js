@@ -245,7 +245,8 @@ class QuotePage extends BasePage {
     };
   }
 
-  // Confirmed via a real UI dump: one single content-desc carries both values -
+  // Confirmed via a real UI dump: one single content-desc carries both values (sentences
+  // separated by a space or, in current builds, a newline) -
   // "Circuit limits. Lower circuit 13.41. Upper circuit 16.39., Displays the lower and
   // upper circuit limits." - not two separate attributes, which is what
   // getFullQuoteFields()'s circuitHigh/circuitLow regexes actually expect (and so don't
@@ -257,8 +258,16 @@ class QuotePage extends BasePage {
   async getCircuitLimits() {
     try {
       const src = await driver.getPageSource();
-      const m = src.match(/Circuit limits\. Lower circuit ([\d.]+)\. Upper circuit ([\d.]+)/);
-      return m ? { lower: m[1], upper: m[2] } : null;
+      // The app now separates the sentences with a newline ("Circuit limits.&#10;Lower
+      // circuit 224.70.&#10;Upper circuit 243.30.") instead of a space - the old
+      // single-space regex stopped matching, failing R34-R39 at "could not read circuit
+      // limits". Accept a space, a real newline or the raw "&#10;" entity (getPageSource()
+      // returns the unescaped XML), and thousands separators in the values.
+      const SEP = '(?:\\s|&#10;)+';
+      const NUM = '([\\d,]+(?:\\.\\d+)?)';
+      const re = new RegExp(`Circuit limits\\.${SEP}Lower circuit ${NUM}\\.${SEP}Upper circuit ${NUM}`);
+      const m = src.match(re);
+      return m ? { lower: m[1].replace(/,/g, ''), upper: m[2].replace(/,/g, '') } : null;
     } catch { return null; }
   }
 

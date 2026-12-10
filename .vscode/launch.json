@@ -2,6 +2,22 @@
   "version": "0.2.0",
   "configurations": [
     {
+      // First entry = the F5 default. Runs whichever file is open in the editor with plain
+      // node (DriverManager-style tests/*.test.js). Not for Regression/New_Regression.spec.js
+      // - use the wdio entry below for that one.
+      "type": "node",
+      "request": "launch",
+      "name": "Run Current File — Real Device",
+      "program": "${file}",
+      "console": "integratedTerminal",
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
+      "env": {
+        "DEVICE_TYPE": "real"
+      }
+    },
+    {
       // Runs through the real wdio CLI (not plain node) - New_Regression.spec.js needs
       // Mocha's describe/it and WebdriverIO's browser/driver/$ globals, both only
       // injected by an actual `wdio run` session, so it can't launch like the plain
