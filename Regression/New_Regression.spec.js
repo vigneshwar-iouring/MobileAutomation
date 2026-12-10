@@ -395,6 +395,119 @@ async function getLowerCircuitFromQuote(label) {
   return limits;
 }
 
+// Individual step of R34-R39, run right after the Quote opens and expands: (1) View Chart -
+// verify the chart opened, close it; (2) Option chain - only when the symbol has an Option
+// chain button: verify the screen opened, then click every Option Chain tab (Greeks / LTP /
+// OI) other than the one already selected, checking each tab's own column headers appear,
+// then restore the original tab and close. The app doesn't expose which tab is selected,
+// so the active one is inferred from the column headers. Always ends back on the Quote.
+async function validateChartAndOptionChain(label) {
+  const quoteName = (await quotePage.getHeaderCard() || {}).name;
+  const backOnQuote = async (what) => {
+    await driver.back();
+    await browser.pause(1000);
+    const now = await quotePage.getHeaderCard();
+    console.log(`  ℹ  Back on the Quote after ${what}: ${now && now.name}`);
+    await assertOrDump(!!now && now.name === quoteName, `${label}: did not return to the ${quoteName} Quote after ${what} (on ${now && now.name})`, `Should return to the Quote after ${what}`);
+  };
+
+  // ── View Chart ──
+  let viewChart = await quotePage.isViewChartButtonPresent();
+  if (!viewChart) { await quotePage.scrollToTop(); viewChart = await quotePage.isViewChartButtonPresent(); }
+  await assertOrDump(viewChart, `${label}: View Chart button not found on the Quote`, 'View Chart button should be displayed on the Quote screen');
+  const chartTapped = await quotePage.tapViewChartButton();
+  console.log(`  ℹ  View Chart tapped: ${chartTapped}`);
+  await assertOrDump(chartTapped, `${label}: could not tap View Chart`, 'View Chart should be tappable');
+  const chartOpen = await quotePage.isChartOpen(8000);
+  console.log(`  ℹ  Chart opened: ${chartOpen}`);
+  if (!chartOpen) await orderPadPage.dumpPageSource(`${label.toLowerCase()}-chart-missing`);
+  await assertOrDump(chartOpen, `${label}: chart did not open after tapping View Chart`, 'Chart screen should open after tapping View Chart');
+  await backOnQuote('the chart');
+
+  // ── Option chain (only where the symbol has one) ──
+  const ocApplicable = await quotePage.isOptionChainButtonPresent();
+  console.log(`  ℹ  Option chain applicable for ${quoteName}: ${ocApplicable}`);
+  if (!ocApplicable) return;
+
+  const ocTapped = await quotePage.tapOptionChainButton();
+  console.log(`  ℹ  Option chain tapped: ${ocTapped}`);
+  await assertOrDump(ocTapped, `${label}: could not tap the Option chain button`, 'Option chain button should be tappable');
+  const ocOpen = await quotePage.isOptionChainOpen(10000);
+  console.log(`  ℹ  Option chain opened: ${ocOpen}`);
+  if (!ocOpen) await orderPadPage.dumpPageSource(`${label.toLowerCase()}-option-chain-missing`);
+  await assertOrDump(ocOpen, `${label}: Option chain screen did not open`, 'Option chain screen (Strike Price column) should open');
+
+  const initialTab = await quotePage.getOptionChainActiveTab();
+  console.log(`  ℹ  Option chain tab selected on open: ${initialTab}`);
+  const remaining = ['Greeks', 'LTP', 'OI'].filter(t => t !== initialTab);
+  for (const tab of remaining) {
+    const tabTapped = await quotePage.tapOptionChainTab(tab);
+    const shown = tabTapped && await quotePage.waitForOptionChainTab(tab);
+    console.log(`  ℹ  Option chain ${tab} tab: tapped=${tabTapped}, its columns shown=${shown}`);
+    if (!shown) await orderPadPage.dumpPageSource(`${label.toLowerCase()}-option-chain-${tab.toLowerCase()}-missing`);
+    await assertOrDump(tabTapped, `${label}: could not tap the Option chain ${tab} tab`, `Option chain ${tab} tab should be tappable`);
+    await assertOrDump(shown, `${label}: Option chain ${tab} tab did not show its columns (${quotePage.constructor.OC_TAB_MARKERS[tab].join(', ')})`, `Option chain ${tab} tab should show its own columns`);
+  }
+  // Put the originally selected tab back, so the Option chain is left as it was found.
+  if (initialTab && remaining.length) {
+    await quotePage.tapOptionChainTab(initialTab);
+    await quotePage.waitForOptionChainTab(initialTab);
+  }
+  await backOnQuote('the Option chain');
+}
+
+// Individual step of R36-R39 (NFO/BFO/CDS/MCX - the only segments whose Quote shows a Spot
+// Price field): on the expanded Quote, verify the Spot Price hyperlink is displayed, tap it
+// and verify another quote (the underlying, no expiry date) opens with its values, then
+// return to the original contract's Quote so the order flow continues unchanged.
+async function validateSpotPriceLink(label, segment) {
+  const dumpTag = label.toLowerCase();
+  let node = await quotePage.getSpotPriceNode();
+  if (!node) { await quotePage.scrollToRevealFullQuote(); node = await quotePage.getSpotPriceNode(); }
+  console.log(`  ℹ  Spot Price field (${segment}): ${node ? JSON.stringify(node) : 'not found'}`);
+  await orderPadPage.dumpPageSource(`${dumpTag}-quote-spot-price`);
+  await assertOrDump(!!node, `${label}: Spot Price field not displayed on the ${segment} Quote`, `Spot Price field should be displayed on the ${segment} Quote screen`);
+
+  const spotValue = await quotePage.getSpotPriceValue();
+  console.log(`  ℹ  Spot Price value shown: ${spotValue}`);
+  await assertOrDump(!!spotValue, `${label}: Spot Price field shows no value`, 'Spot Price field should display a value');
+  const before = await quotePage.getHeaderCard();
+  console.log(`  ℹ  Quote before tapping Spot Price: ${before && before.name}`);
+
+  const tapped = await quotePage.tapSpotPrice();
+  console.log(`  ℹ  Spot Price tapped: ${tapped}`);
+  await assertOrDump(tapped, `${label}: could not tap the Spot Price link`, 'Spot Price link should be tappable');
+  await browser.pause(2000);
+  await orderPadPage.dumpPageSource(`${dumpTag}-spot-quote`);
+
+  // The underlying's own Quote: a different instrument, named without an expiry date
+  // (no "15DEC"/"FUT"/"CE"/"PE"), listing its own values (Pr. Close/Open/High/Low).
+  try {
+    const after = await quotePage.getHeaderCard();
+    console.log(`  ℹ  Quote after tapping Spot Price: ${after && after.name} (${after && after.exchange})`);
+    await assertOrDump(!!after && after.name !== before.name, `${label}: tapping Spot Price did not open another quote (still ${after && after.name})`, 'Tapping Spot Price should open a different quote');
+    const hasExpiry = /\b\d{1,2}\s?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b|\b(FUT|CE|PE)\b/i.test(after.name);
+    await assertOrDump(!hasExpiry, `${label}: the Spot Price quote "${after.name}" carries an expiry/contract suffix`, 'Spot Price quote should have no expiry date');
+    // Respective values: NFO/BFO spot quotes open on Pr. Close/Open/High/Low; the CDS/MCX
+    // ones (confirmed live) open on the scrip-details block (Symbol, Segment "... Spot",
+    // Instrument Type, Tick Size, Lot Size, Contract Token) - accept either.
+    const ohlc = await quotePage.getQuoteOhlc();
+    const details = await quotePage.getQuoteDetails();
+    console.log(`  ℹ  Spot quote values: ${JSON.stringify(ohlc)}  details: ${JSON.stringify(details)}`);
+    const hasOhlc = Object.keys(ohlc).length === 4;
+    const hasDetails = !!details.Symbol && /spot/i.test(details.Segment || '') && !!details['Tick Size'] && !!details['Lot Size'];
+    await assertOrDump(hasOhlc || hasDetails, `${label}: Spot quote "${after.name}" values missing (OHLC: ${Object.keys(ohlc).join(', ') || 'none'}; details: ${Object.keys(details).join(', ') || 'none'})`, 'Spot Price quote should list its values (Pr. Close/Open/High/Low or the Spot scrip details)');
+  } finally {
+    // Always return to the original contract's Quote so the order flow can continue.
+    await driver.back();
+    await browser.pause(1000);
+  }
+  const restored = await quotePage.getHeaderCard();
+  console.log(`  ℹ  Back on the original quote: ${restored && restored.name}`);
+  await assertOrDump(!!restored && restored.name === before.name, `${label}: did not return to ${before.name} after closing the Spot Price quote (on ${restored && restored.name})`, 'Should return to the original contract Quote');
+  await quotePage.expandBottomQuotePanel();
+}
+
 // Assumes the OrderPad is already open. Reads the symbol/segments, enters the given
 // (already-read, genuinely in-range) lower circuit price into the Price field, and
 // verifies it took - stops there, does NOT tap BUY submit. Safe to call unconditionally
@@ -421,6 +534,59 @@ async function enterPriceOnOrderPad(label, price) {
   await assertOrDump(Number(priceAfter) === Number(price), `${label}: price field reads ${priceAfter}, expected the lower circuit price ${price}`, 'Price field should show the lower circuit value after entry');
 
   return symbolName;
+}
+
+// Individual step of the order flow (R34-R39), same check as R26: with the confirmation
+// popup open, tap "Applicable Charges", verify the panel opened and its values are listed,
+// then go back to the still-open popup. Never confirms anything. Unlike R26 it does not
+// require every equity charge label (DP/STT/Stamp Duty/... don't all apply to F&O, CDS or
+// MCX) - missing labels are only logged; it fails on an error message, no charge listed,
+// a listed charge without a value, or every value being 0.
+async function validateApplicableCharges(label) {
+  const tapped = await orderPadPage.tapApplicableCharges();
+  console.log(`  ℹ  Applicable Charges tapped: ${tapped}`);
+  await assertOrDump(tapped, `${label}: could not tap Applicable Charges`, 'Applicable Charges link should be tappable on the confirmation popup');
+  await browser.pause(1000);
+
+  let validated = false;
+  try {
+    const panelVisible = await orderPadPage.isChargesPanelVisible(5000);
+    console.log(`  ℹ  Applicable Charges panel visible: ${panelVisible}`);
+    if (!panelVisible) await orderPadPage.dumpPageSource(`${label.toLowerCase()}-charges-panel-missing`);
+    await assertOrDump(panelVisible, `${label}: Applicable Charges panel did not open`, 'Applicable Charges panel should open after tapping the link');
+
+    const header = await orderPadPage.getChargesHeader();
+    console.log(`  ℹ  Applicable Charges header: ${header}`);
+    await assertOrDump(!!header, `${label}: Applicable Charges header not found`, 'Applicable Charges panel should show a header');
+
+    const charges = await orderPadPage.getChargesPanelStatus();
+    console.log(`  ℹ  Charges listed (${charges.charges.length}): ${charges.charges.map(c => `${c} = ${charges.values[c] ?? '(no value)'}`).join(', ') || 'none'}`);
+    if (charges.missing.length) console.log(`  ℹ  Charges not shown for this segment (${charges.missing.length}): ${charges.missing.join(', ')}`);
+    const problems = [];
+    if (charges.errors.length) problems.push(`error message shown (${charges.errors.join(' | ')})`);
+    if (!charges.charges.length) problems.push('no charges listed');
+    if (charges.noValue.length) problems.push(`no value displayed for: ${charges.noValue.join(', ')}`);
+    if (charges.allZero) problems.push('every charge shows 0');
+    if (problems.length) await orderPadPage.dumpPageSource(`${label.toLowerCase()}-charges-breakdown-invalid`);
+    await assertOrDump(!problems.length, `${label}: Applicable Charges failed — ${problems.join('; ')}`, 'Applicable Charges panel should list charges with values and no error message');
+    validated = true;
+  } finally {
+    if (!validated) {
+      // Back out of the panel / popup so a failure here never leaves the app stranded.
+      for (let i = 0; i < 3; i++) {
+        if (await orderPadPage.isChargesPanelVisible(1500)) await orderPadPage.closeChargesPanel();
+        else if (await orderPadPage.isConfirmationPopupVisible(500)) await orderPadPage.dismissConfirmationPopup();
+        else break;
+        await browser.pause(500);
+      }
+    }
+  }
+
+  await orderPadPage.closeChargesPanel();
+  await browser.pause(500);
+  const backOnConfirmation = await orderPadPage.isConfirmationPopupVisible(5000);
+  console.log(`  ℹ  Back on confirmation popup after Applicable Charges: ${backOnConfirmation}`);
+  await assertOrDump(backOnConfirmation, `${label}: did not return to the confirmation popup after closing Applicable Charges`, 'Should return to the confirmation popup after closing Applicable Charges');
 }
 
 // Places a REAL order — every caller is a segment-specific test that has been
@@ -454,6 +620,10 @@ async function submitAndConfirmOrder(label, price, symbolName, expectedExchange)
   // Full untruncated dump of the popup, regardless of what happens next — the 20/30-item
   // slices used elsewhere have twice now cut off before reaching the real Confirm button.
   await orderPadPage.dumpPageSource(`${label.toLowerCase()}-confirmation-popup-full`);
+
+  // Applicable Charges step (as checked in R25/R26) - opens the panel, verifies it lists
+  // values, and returns to this same popup before the price/exchange guards below.
+  await validateApplicableCharges(label);
 
   // Critical safety check, run before ever tapping Confirm: the price the app is
   // actually about to submit (read straight off the confirmation popup) must match the
@@ -1441,6 +1611,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     const quoteOpen = await quotePage.isLoaded(8000);
     await assertOrDump(quoteOpen, 'R34: Quote screen did not open for IDEA', 'Quote screen should open after selecting IDEA from search');
     await expandQuoteScreen('R34');
+    await validateChartAndOptionChain('R34');
 
     const limits = await getLowerCircuitFromQuote('R34');
     console.log(`  ℹ  IDEA (NSE) — Lower circuit: ${limits.lower}  Upper circuit: ${limits.upper}`);
@@ -1492,6 +1663,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     await assertOrDump(quoteOpen, 'R35: Quote screen did not open for RTNPOWER', 'Quote screen should open after selecting RTNPOWER from search');
     console.log(`  ℹ  Quote screen opened on: ${await quotePage.getExchange()}`);
     await expandQuoteScreen('R35');
+    await validateChartAndOptionChain('R35');
 
     const { tapped: bseTapped, exchange: quoteExchange } = await quotePage.tapExchange('BSE');
     console.log(`  ℹ  BSE toggle tapped on the Quote screen: ${bseTapped} — Quote now shows: ${quoteExchange}`);
@@ -1551,9 +1723,11 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     const quoteOpen = await quotePage.isLoaded(8000);
     await assertOrDump(quoteOpen, 'R36: Quote screen did not open for NIFTY 25100 CE', 'Quote screen should open after selecting the contract');
     await expandQuoteScreen('R36');
+    await validateChartAndOptionChain('R36');
 
     const limits = await getLowerCircuitFromQuote('R36');
     console.log(`  ℹ  NIFTY 25100 CE — Lower circuit: ${limits.lower}  Upper circuit: ${limits.upper}`);
+    await validateSpotPriceLink('R36', 'NFO');
 
     const buyTapped = await quotePage.tapBuyButton();
     console.log(`  ℹ  Buy button tapped: ${buyTapped}`);
@@ -1597,9 +1771,11 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     const quoteOpen = await quotePage.isLoaded(8000);
     await assertOrDump(quoteOpen, 'R37: Quote screen did not open for SENSEX 77100 CE', 'Quote screen should open after selecting the contract');
     await expandQuoteScreen('R37');
+    await validateChartAndOptionChain('R37');
 
     const limits = await getLowerCircuitFromQuote('R37');
     console.log(`  ℹ  SENSEX 77100 CE — Lower circuit: ${limits.lower}  Upper circuit: ${limits.upper}`);
+    await validateSpotPriceLink('R37', 'BFO');
 
     const buyTapped = await quotePage.tapBuyButton();
     console.log(`  ℹ  Buy button tapped: ${buyTapped}`);
@@ -1638,10 +1814,12 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     const quoteOpen = await quotePage.isLoaded(8000);
     await assertOrDump(quoteOpen, 'R38: Quote screen did not open for the Currency mover', 'Quote screen should open after selecting the symbol');
     await expandQuoteScreen('R38');
+    await validateChartAndOptionChain('R38');
 
     const limits = await getLowerCircuitFromQuote('R38');
     const symbolR38 = await quotePage.getSymbolName();
     console.log(`  ℹ  ${symbolR38 || 'Currency mover'} — Lower circuit: ${limits.lower}  Upper circuit: ${limits.upper}`);
+    await validateSpotPriceLink('R38', 'CDS');
 
     const buyTapped = await quotePage.tapBuyButton();
     console.log(`  ℹ  Buy button tapped: ${buyTapped}`);
@@ -1677,10 +1855,12 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     const quoteOpen = await quotePage.isLoaded(8000);
     await assertOrDump(quoteOpen, 'R39: Quote screen did not open for the Commodity mover', 'Quote screen should open after selecting the symbol');
     await expandQuoteScreen('R39');
+    await validateChartAndOptionChain('R39');
 
     const limits = await getLowerCircuitFromQuote('R39');
     const symbolR39 = await quotePage.getSymbolName();
     console.log(`  ℹ  ${symbolR39 || 'Commodity mover'} — Lower circuit: ${limits.lower}  Upper circuit: ${limits.upper}`);
+    await validateSpotPriceLink('R39', 'MCX');
 
     const buyTapped = await quotePage.tapBuyButton();
     console.log(`  ℹ  Buy button tapped: ${buyTapped}`);

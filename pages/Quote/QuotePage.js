@@ -271,6 +271,190 @@ class QuotePage extends BasePage {
     } catch { return null; }
   }
 
+  // ── Generic node lookup / tap by content-desc (Compose nodes ignore click()) ─────
+
+  // First node whose content-desc matches `re` (tested on the &#10;->space-normalised desc):
+  // { desc, selected, clickable, bounds, cx, cy } or null.
+  async findNodeByDesc(re) {
+    try {
+      const src = await driver.getPageSource();
+      for (const tag of src.match(/<[A-Za-z.]+\s[^>]*>/g) || []) {
+        const raw = (tag.match(/content-desc="([^"]*)"/) || [])[1];
+        if (!raw) continue;
+        const desc = raw.replace(/&#10;/g, ' ').trim();
+        if (!re.test(desc)) continue;
+        const b = tag.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+        if (!b) continue;
+        const [x1, y1, x2, y2] = b.slice(1).map(Number);
+        if (x2 <= x1 || y2 <= y1) continue;
+        return {
+          desc, selected: /\bselected="true"/.test(tag), clickable: /clickable="true"/.test(tag),
+          bounds: { x1, y1, x2, y2 }, cx: Math.round((x1 + x2) / 2), cy: Math.round((y1 + y2) / 2),
+        };
+      }
+    } catch { /* empty */ }
+    return null;
+  }
+
+  async tapNodeByDesc(re) {
+    const node = await this.findNodeByDesc(re);
+    if (!node) return false;
+    await browser.action('pointer', { parameters: { pointerType: 'touch' } })
+      .move({ x: node.cx, y: node.cy }).down().pause(80).up().perform();
+    return true;
+  }
+
+  // ── View Chart / Option chain buttons on the expanded Quote ──────────────────
+  // ("View Chart, Double tap to open the chart." / "Option chain Button, Double tap to open
+  // the option chain." - the Option chain button exists only for symbols that have one.)
+
+  async isViewChartButtonPresent() { return !!(await this.findNodeByDesc(/^View Chart/i)); }
+  async tapViewChartButton() { return this.tapNodeByDesc(/^View Chart/i); }
+  async isOptionChainButtonPresent() { return !!(await this.findNodeByDesc(/^Option chain Button/i)); }
+  async tapOptionChainButton() { return this.tapNodeByDesc(/^Option chain Button/i); }
+
+  // The chart opens as a full-screen android.webkit.WebView laid over the Quote (confirmed
+  // live on NSE and NFO) with its own "B"/"S" buttons; a plain Quote has neither.
+  async isChartOpen(timeout = 8000) {
+    return this.pollUntil(async () => {
+      const src = await driver.getPageSource();
+      return /<android\.webkit\.WebView\b[^>]*\bdisplayed="true"/.test(src);
+    }, timeout, 500);
+  }
+
+  // Option Chain screen tabs: "OI", "LTP", "Greeks" (content-desc; selected state is not
+  // exposed by the app - all read selected="false").
+  async tapOptionChainTab(name) { return this.tapNodeByDesc(new RegExp(`^${name}$`)); }
+
+  async isOptionChainOpen(timeout = 8000) {
+    return this.pollUntil(async () => (await this.getVisibleDescs()).includes('Strike Price'), timeout, 500);
+  }
+
+  async getVisibleDescs() {
+    try {
+      const src = await driver.getPageSource();
+      return [...src.matchAll(/content-desc="([^"]*)"/g)].map(m => m[1].replace(/&#10;/g, ' ').trim());
+    } catch { return []; }
+  }
+
+  // Column headers each Option Chain tab shows (confirmed live): LTP -> "Vol." beside the
+  // Call/Put LTP, OI -> "Call OI"/"Put OI", Greeks -> "IV".
+  static get OC_TAB_MARKERS() {
+    return { LTP: ['Vol.'], OI: ['Call OI', 'Put OI'], Greeks: ['IV'] };
+  }
+
+  // Which tab the Option Chain is currently on, inferred from its column headers (the app
+  // doesn't expose a selected state on the tabs). null when none match.
+  async getOptionChainActiveTab() {
+    const descs = await this.getVisibleDescs();
+    for (const [tab, marks] of Object.entries(QuotePage.OC_TAB_MARKERS)) {
+      if (marks.every(m => descs.includes(m))) return tab;
+    }
+    return null;
+  }
+
+  // Waits for `tab`'s column headers to be on screen.
+  async waitForOptionChainTab(tab, timeout = 6000) {
+    const marks = QuotePage.OC_TAB_MARKERS[tab];
+    return this.pollUntil(async () => {
+      const descs = await this.getVisibleDescs();
+      return marks.every(m => descs.includes(m));
+    }, timeout, 500);
+  }
+
+  // ── Spot Price link (derivatives only: NFO / BFO / CDS / MCX) ────────────────
+
+  // The Quote header card - content-desc "Stock <NAME>, <EXCHANGE>. Last traded price ..."
+  // (index quotes may read "Index <NAME>..."). Returns { name, exchange, ltp, desc } or null.
+  async getHeaderCard() {
+    try {
+      const src = await driver.getPageSource();
+      const m = src.match(/content-desc="((?:Stock|Index|Currency|Commodity|Future|Option)[^"]*?Last traded price[^"]*)"/i)
+             || src.match(/content-desc="(Stock [^"]*)"/);
+      if (!m) return null;
+      const desc = m[1].replace(/&#10;/g, ' ').trim();
+      const n = desc.match(/^(?:Stock|Index|Currency|Commodity|Future|Option)\s+([^,]+?)(?:,\s*([A-Z]+))?\./i);
+      const l = desc.match(/Last traded price:?\s*([\d,.]+)/i);
+      return { name: n ? n[1].trim() : null, exchange: n ? n[2] || null : null, ltp: l ? l[1] : null, desc };
+    } catch { return null; }
+  }
+
+  // The first node on the Quote screen whose content-desc/text mentions "Spot Price", as
+  // { desc, text, clickable, cls, bounds: {x1,y1,x2,y2}, cx, cy } - or null when absent.
+  async getSpotPriceNode() {
+    try {
+      const src = await driver.getPageSource();
+      const tags = src.match(/<[A-Za-z.]+\s[^>]*>/g) || [];
+      for (const tag of tags) {
+        const desc = (tag.match(/content-desc="([^"]*)"/) || [])[1] || '';
+        const text = (tag.match(/\btext="([^"]*)"/) || [])[1] || '';
+        if (!/spot\s*price/i.test(desc + ' ' + text)) continue;
+        const b = tag.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+        if (!b) continue;
+        const [x1, y1, x2, y2] = b.slice(1).map(Number);
+        return {
+          desc: desc.replace(/&#10;/g, ' ').trim(), text: text.trim(),
+          clickable: /clickable="true"/.test(tag), cls: (tag.match(/^<([A-Za-z.]+)/) || [])[1],
+          bounds: { x1, y1, x2, y2 }, cx: Math.round((x1 + x2) / 2), cy: Math.round((y1 + y2) / 2),
+        };
+      }
+      return null;
+    } catch { return null; }
+  }
+
+  // The number displayed beside the "Spot Price" label (the next content-desc after it,
+  // e.g. "Spot Price" -> "25861.80"), or null.
+  async getSpotPriceValue() {
+    try {
+      const src = await driver.getPageSource();
+      const descs = [...src.matchAll(/content-desc="([^"]*)"/g)].map(m => m[1].trim());
+      const i = descs.indexOf('Spot Price');
+      const v = i === -1 ? null : descs[i + 1];
+      return v && /^-?[\d,]+(\.\d+)?$/.test(v) ? v : null;
+    } catch { return null; }
+  }
+
+  // Value lines of a Quote ("Pr. Close. 25963.35., Displays the Pr. Close value." etc.) as
+  // { 'Pr. Close': '25963.35', Open: ..., High: ..., Low: ... } - only those present.
+  async getQuoteOhlc() {
+    const out = {};
+    try {
+      const src = await driver.getPageSource();
+      for (const k of ['Pr. Close', 'Open', 'High', 'Low']) {
+        const m = src.match(new RegExp(`content-desc="${k.replace('.', '\\.')}\\.\\s*([\\d,]+(?:\\.\\d+)?)\\.`));
+        if (m) out[k] = m[1];
+      }
+    } catch { /* empty */ }
+    return out;
+  }
+
+  // The label/value pairs of a Quote's scrip-details block ("Symbol" -> "EURINR", "Segment" ->
+  // "Currency Spot", "Instrument Type", "Tick Size", "Lot Size", "Contract Token"...). The
+  // CDS/MCX spot quotes open on this block (confirmed live) rather than on Pr. Close/Open/
+  // High/Low. Returns an object of whichever of those labels are present.
+  async getQuoteDetails() {
+    const out = {};
+    try {
+      const src = await driver.getPageSource();
+      const descs = [...src.matchAll(/content-desc="([^"]*)"/g)].map(m => m[1].trim());
+      for (const k of ['Symbol', 'Segment', 'Instrument Type', 'Tick Size', 'Lot Size', 'Contract Token']) {
+        const i = descs.indexOf(k);
+        if (i !== -1 && descs[i + 1]) out[k] = descs[i + 1];
+      }
+    } catch { /* empty */ }
+    return out;
+  }
+
+  // Taps the Spot Price link at the centre of its node (a W3C pointer tap, since Compose
+  // nodes here don't reliably honour click()).
+  async tapSpotPrice() {
+    const node = await this.getSpotPriceNode();
+    if (!node) return false;
+    await browser.action('pointer', { parameters: { pointerType: 'touch' } })
+      .move({ x: node.cx, y: node.cy }).down().pause(80).up().perform();
+    return true;
+  }
+
   // ── 52-Week (visible after scrolling down) ───────────────────────────────────
 
   async get52WeekStatus() {
