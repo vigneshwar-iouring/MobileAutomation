@@ -269,7 +269,18 @@ class OrderPadPage extends BasePage {
     try {
       const el = await $(SEL.priceInput);
       await el.waitForDisplayed({ timeout: 3000 });
-      return (await el.getText()) || (await el.getAttribute('text'));
+      const direct = (await el.getText()) || (await el.getAttribute('text'));
+      if (direct) return direct;
+    } catch { /* fall through to the page-source scan below */ }
+    // Confirmed live on CDS (R38, GBPINR FUT): the typed price (117.2400) is in the page
+    // source as an EditText text, but the (//EditText)[2] lookup read back empty/null -
+    // the CDS order pad lays out fewer fields, so the index doesn't line up. The price is
+    // the last numeric EditText on the pad (quantity comes before it), so fall back to that.
+    try {
+      const src = await driver.getPageSource();
+      const texts = [...src.matchAll(/<android\.widget\.EditText\b[^>]*?\btext="([^"]*)"/g)]
+        .map(m => m[1].trim()).filter(t => /^\d[\d,]*(\.\d+)?$/.test(t));
+      return texts.length ? texts[texts.length - 1] : null;
     } catch { return null; }
   }
 
