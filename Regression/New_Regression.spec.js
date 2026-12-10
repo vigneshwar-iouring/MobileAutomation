@@ -422,6 +422,11 @@ async function validateChartAndOptionChain(label) {
   console.log(`  ℹ  Chart opened: ${chartOpen}`);
   if (!chartOpen) await orderPadPage.dumpPageSource(`${label.toLowerCase()}-chart-missing`);
   await assertOrDump(chartOpen, `${label}: chart did not open after tapping View Chart`, 'Chart screen should open after tapping View Chart');
+  // Let the chart finish rendering for 5 seconds, then confirm it is still the open chart.
+  await browser.pause(5000);
+  const chartStillOpen = await quotePage.isChartOpen(2000);
+  console.log(`  ℹ  Chart still displayed after 5s wait: ${chartStillOpen}`);
+  await assertOrDump(chartStillOpen, `${label}: chart closed/disappeared during the 5s wait`, 'Chart should remain displayed after loading');
   await backOnQuote('the chart');
 
   // ── Option chain (only where the symbol has one) ──
