@@ -1905,12 +1905,15 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     console.log(`  ℹ  "New Basket" button visible: ${newBasketVisible}`);
     await assertOrDump(newBasketVisible, 'R40: "New Basket" button not found', '"New Basket" button should be visible on the Basket tab');
 
+    // The list loads asynchronously after the tab opens — wait for rows instead of reading once.
+    await basketPage.pollUntil(async () => (await basketPage.getBasketListRows()).length > 0, 8000, 500);
     const basketRows = await basketPage.getBasketListRows();
     console.log(`  ℹ  Saved baskets (${basketRows.length}):`);
     basketRows.forEach((r, i) => console.log(`     [${i}] ${r}`));
 
     if (basketRows.length === 0) {
       console.log('  ℹ  No saved baskets to open — nothing further to validate.');
+      await dumpScreen('R40: basket list parsed 0 rows');
       await watchlistPage.goToWatchlist();
       return;
     }
@@ -1931,6 +1934,36 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     if (!await basketPage.isBasketDetailLoaded(2000)) {
       console.log('  ℹ  No basket detail screen open (R40 found no saved baskets) — nothing to validate.');
       return;
+    }
+
+    // Empty basket: EXECUTE must be disabled; then add TATASTEEL via search (ADD BUY twice —
+    // first opens the pad, second confirms it), expect the "Added to basket: <name>" toast, and
+    // carry on with the normal validation below. Adding to a basket never places an order.
+    if ((await basketPage.getBasketItems()).length === 0) {
+      console.log('  ℹ  Basket has no symbols — verifying EXECUTE is disabled, then adding TATASTEEL.');
+      const state = await basketPage.getExecuteState();
+      console.log(`  ℹ  EXECUTE state on empty basket: ${JSON.stringify(state)}`);
+      await assertOrDump(!!state && (!state.enabled || !state.clickable),
+        'R41: EXECUTE is actionable on an empty basket', 'EXECUTE should be greyed out / not actionable when the basket has no symbols');
+
+      await assertOrDump(await basketPage.openSearch(), 'R41: could not open search from the empty basket', 'Search bar / "Add symbols" should be tappable');
+      await browser.pause(800);
+      await basketPage.typeSearch('TATASTEEL');
+      await browser.pause(1500);
+      const result = await basketPage.tapFirstSearchResult('TATASTEEL');
+      await assertOrDump(!!result, 'R41: TATASTEEL search result not found', 'Searching TATASTEEL should list it as the first symbol');
+      console.log(`  ℹ  Opened: ${result}`);
+      await browser.pause(1000);
+
+      await assertOrDump(await basketPage.tapAddBuy(), 'R41: could not tap ADD BUY on the Quote screen', 'ADD BUY should be tappable');
+      await assertOrDump(await basketPage.confirmAddBuyOnPad(), 'R41: could not tap ADD BUY on the order pad', 'Order pad ADD BUY should confirm the item');
+      const toast = await basketPage.waitForAddedToast(4000);
+      console.log(`  ℹ  Toast: ${toast}`);
+      await assertOrDump(!!toast, 'R41: "Added to basket: <name>" toast not shown', 'Adding a symbol should show "Added to basket: (Basket name)"');
+
+      await assertOrDump(await basketPage.isBasketDetailLoaded(8000),
+        'R41: did not return to the basket detail screen after adding', 'Basket detail should show again after adding the symbol');
+      await browser.pause(1000);
     }
 
     const itemCount = await basketPage.getItemCount();
