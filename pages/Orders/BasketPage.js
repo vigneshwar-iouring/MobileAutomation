@@ -11,6 +11,11 @@ const SEL = {
   itemCountText: '//*[contains(@content-desc,"items") and contains(@content-desc,"loaded")]',
   basketItem:    '//*[contains(@content-desc,"Double tap to View option")]',
   executeBtn:    '//*[@content-desc="EXECUTE" or @text="EXECUTE"]',
+  addSymbolsBtn: '//*[@content-desc="Add symbols to your basket"]',
+  searchBar:     '//*[contains(@content-desc,"Search")]',
+  searchField:   'android=new UiSelector().className("android.widget.Button").instance(0)',
+  addBuyBtn:     '//*[@content-desc="ADD BUY"]',
+  padBuyBtn:     '//*[@content-desc="ADD BUY" or @content-desc="BUY"]',
   // Confirmed live that the basket detail screen's own dismiss control reads "Close,
   // Double tap to close" - not "Back"/"go back" like most other screens in this app.
   closeBtn:      '//*[@content-desc="Back" or contains(@content-desc,"go back") or @content-desc="Close" or contains(@content-desc,"Double tap to close")]',
@@ -95,6 +100,77 @@ class BasketPage extends BasePage {
   }
 
   async isExecuteVisible(timeout = 3000) { return this.isDisplayed(SEL.executeBtn, timeout); }
+
+  // EXECUTE's enabled/clickable flags. A greyed-out (disabled) button reports enabled="false"
+  // and/or clickable="false"; either one means it is not actionable.
+  async getExecuteState() {
+    try {
+      const el = await $(SEL.executeBtn);
+      await el.waitForDisplayed({ timeout: 3000 });
+      const enabled   = await el.getAttribute('enabled');
+      const clickable = await el.getAttribute('clickable');
+      return { enabled: enabled === 'true', clickable: clickable === 'true' };
+    } catch { return null; }
+  }
+
+  // Opens global search from the (empty) basket detail screen: either the "Add symbols to
+  // your basket" button or a search bar.
+  async openSearch() {
+    return (await this.findAndTap(SEL.addSymbolsBtn, 3000)) || (await this.findAndTap(SEL.searchBar, 3000));
+  }
+
+  // The search field is a plain Button, already focused when the search screen opens - typed
+  // into with real key events (same quirk as the Watchlist search).
+  async typeSearch(query) {
+    const field = await $(SEL.searchField);
+    await field.waitForDisplayed({ timeout: 5000 });
+    await field.click();
+    await browser.pause(300);
+    for (const ch of query) {
+      await driver.keys(ch);
+      await browser.pause(60);
+    }
+  }
+
+  // Taps the first search result whose description starts with `symbol`. Returns its text or null.
+  async tapFirstSearchResult(symbol, timeout = 6000) {
+    const sel = `//*[starts-with(@content-desc,"${symbol}") and contains(@content-desc,"Double tap to open Quote Screen")]`;
+    try {
+      const el = await $(sel);
+      await el.waitForDisplayed({ timeout });
+      const desc = await el.getAttribute('content-desc');
+      await el.click();
+      return desc;
+    } catch { return null; }
+  }
+
+  async tapAddBuy(timeout = 5000) { return this.findAndTap(SEL.addBuyBtn, timeout); }
+
+  // Taps the order pad's own ADD BUY (drawn on top of the Quote's button, so the last match).
+  async confirmAddBuyOnPad(timeout = 5000) {
+    try {
+      await browser.pause(800);
+      await browser.waitUntil(async () => (await $$(SEL.padBuyBtn)).length > 0, { timeout, interval: 300 });
+      const btns = await $$(SEL.padBuyBtn);
+      await btns[btns.length - 1].click();
+      return true;
+    } catch { return false; }
+  }
+
+  // Polls the page source for the "Added to basket: <name>" toast (it vanishes quickly).
+  // Returns the toast text, or null.
+  async waitForAddedToast(timeout = 4000) {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      try {
+        const src = await driver.getPageSource();
+        const m = src.match(/Added to basket:\s*([^"<&\n]*)/i);
+        if (m) return m[0].trim();
+      } catch {}
+      await browser.pause(150);
+    }
+    return null;
+  }
 
   async closeBasketDetail() { return this.findAndTap(SEL.closeBtn, 3000); }
 }
