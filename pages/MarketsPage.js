@@ -238,7 +238,7 @@ class MarketsPage extends BasePage {
         // "Search Globe" (verified live). It opens the search screen, whose field is that screen's
         // first Button (hint "Add or search stocks", dropped once text is typed) - same as
         // BasketPage.searchField - with "Cancel" beside it.
-        this.globalSearchBar = '//android.widget.Button[@hint="Search Globe"]';
+        this.globalSearchBar = '//android.widget.Button[@hint="Search Globe" or @hint="Search for Stocks & Derivatives"]';
         this.searchField = 'android=new UiSelector().className("android.widget.Button").instance(0)';
         this.searchCancelButton = 'android=new UiSelector().description("Cancel")';
         // Current builds dropped "Cancel" for a back-arrow icon (no content-desc); the screen is
@@ -246,7 +246,7 @@ class MarketsPage extends BasePage {
         // live 2026-11-19, ui_dumps/global_search_not_opened.xml. Matches either build.
         this.searchScreen = '//*[@content-desc="Cancel" or (@content-desc="STOCK" and following-sibling::*[@content-desc="F&O"])]';
         this.seeAllRecentlyViewed = 'android=new UiSelector().descriptionStartsWith("See all Last Visited")';
-        this.recentlyViewedTitle = 'android=new UiSelector().description("Stocks You Viewed Recently")';
+        this.recentlyViewedTitle = 'android=new UiSelector().description("Last Visited")'; // was "Stocks You Viewed Recently" in older builds; verified live 2026-12-14, ui_dumps/tc98_see_all.xml
 
         // Each movers row is one content-desc (" SYMBOL. COMPANY. Last traded price ..., Double tap
         // to view SYMBOL details, or swipe right for next category"). The index ticker above

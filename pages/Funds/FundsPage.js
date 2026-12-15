@@ -55,23 +55,25 @@ class FundsPage extends BasePage {
   async isLoaded(timeout = 8000) { return this.isDisplayed(SEL.fundsHeader, timeout); }
 
   async getField(selector) {
-    try {
+    const read = async () => {
       const el = await $(selector);
-      await el.waitForDisplayed({ timeout: 3000 });
+      await el.waitForDisplayed({ timeout: 2000 });
       return (await el.getAttribute('content-desc')) || (await el.getText());
-    } catch { return null; }
+    };
+    try { return await read(); } catch {}
+    // Breakdown rows (Cash Equivalent / Collateral / Option Credit) can sit below the
+    // fold - in the accessibility tree but not displayed. Scroll once and retry.
+    try { await this.swipeUp(); await browser.pause(500); return await read(); } catch { return null; }
   }
 
   async getAllFields() {
-    const [marginAvailable, availableFund, marginUtilised, cashEquivalent, collateral, optionCreditForSale, pledgeVisible] = await Promise.all([
-      this.getField(SEL.marginAvailable),
-      this.getField(SEL.availableFund),
-      this.getField(SEL.marginUtilised),
-      this.getField(SEL.cashEquivalent),
-      this.getField(SEL.collateral),
-      this.getField(SEL.optionCreditForSale),
-      this.isDisplayed(SEL.pledgeLink, 2000),
-    ]);
+    const marginAvailable = await this.getField(SEL.marginAvailable);
+    const availableFund = await this.getField(SEL.availableFund);
+    const marginUtilised = await this.getField(SEL.marginUtilised);
+    const cashEquivalent = await this.getField(SEL.cashEquivalent);
+    const collateral = await this.getField(SEL.collateral);
+    const optionCreditForSale = await this.getField(SEL.optionCreditForSale);
+    const pledgeVisible = await this.isDisplayed(SEL.pledgeLink, 2000);
     return { marginAvailable, availableFund, marginUtilised, cashEquivalent, collateral, optionCreditForSale, pledgeVisible };
   }
 

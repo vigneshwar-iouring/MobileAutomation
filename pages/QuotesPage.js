@@ -378,7 +378,7 @@ class QuotesPage extends BasePage {
             console.log('52 week low/high indicator not displayed: FAIL');
             return false;
         }
-        const m = node.desc.match(/Year low ([\d,]+(?:\.\d+)?)\. Year high ([\d,]+(?:\.\d+)?)/);
+        const m = node.desc.match(/Year low ([\d,]+(?:\.\d+)?)\.\s*Year high ([\d,]+(?:\.\d+)?)/);
         const low = m ? Number(m[1].replace(/,/g, '')) : NaN;
         const high = m ? Number(m[2].replace(/,/g, '')) : NaN;
         const valuesOk = !Number.isNaN(low) && !Number.isNaN(high) && low <= high;

@@ -18,23 +18,23 @@
  */
 
 const { expect } = require('chai');
-const loginPage        = require('../pages/Login/LoginPage');
-const otpPage          = require('../pages/Login/OTPPage');
+const loginPage = require('../pages/Login/LoginPage');
+const otpPage = require('../pages/Login/OTPPage');
 const enableSecurePage = require('../pages/Login/EnableSecurePage');
-const biometricPage    = require('../pages/Login/BiometricSetupPage');
-const watchlistPage    = require('../pages/Watchlist/WatchlistPage');
-const quotePage        = require('../pages/Quote/QuotePage');
-const orderPadPage     = require('../pages/OrderPad/OrderPadPage');
-const orderbookPage    = require('../pages/Orders/OrderbookPage');
-const basketPage       = require('../pages/Orders/BasketPage');
-const fundsPage        = require('../pages/Funds/FundsPage');
-const newsPage         = require('../pages/News/NewsPage');
-const alertsPage       = require('../pages/Alerts/AlertsPage');
-const nxtOptionPage    = require('../pages/NxtOption/NxtOptionPage');
-const portfolioPage    = require('../pages/Portfolio/PortfolioPage');
-const mutualFundsPage  = require('../pages/MutualFunds/MutualFundsPage');
-const testData         = require('../data/testData');
-const { getLatestUid, fetchLatestOtp }             = require('../utils/gmailOtpHelper');
+const biometricPage = require('../pages/Login/BiometricSetupPage');
+const watchlistPage = require('../pages/Watchlist/WatchlistPage');
+const quotePage = require('../pages/Quote/QuotePage');
+const orderPadPage = require('../pages/OrderPad/OrderPadPage');
+const orderbookPage = require('../pages/Orders/OrderbookPage');
+const basketPage = require('../pages/Orders/BasketPage');
+const fundsPage = require('../pages/Funds/FundsPage');
+const newsPage = require('../pages/News/NewsPage');
+const alertsPage = require('../pages/Alerts/AlertsPage');
+const nxtOptionPage = require('../pages/NxtOption/NxtOptionPage');
+const portfolioPage = require('../pages/Portfolio/PortfolioPage');
+const mutualFundsPage = require('../pages/MutualFunds/MutualFundsPage');
+const testData = require('../data/testData');
+const { getLatestUid, fetchLatestOtp } = require('../utils/gmailOtpHelper');
 const { clearAndLaunch, dumpScreen, handlePermissionDialog } = require('../utils/helpers');
 
 // Set RESUME_SESSION=1 to skip R2-R8 login and land straight on Watchlist when the
@@ -97,18 +97,18 @@ const RISK_SEL = {
   // The updated popup is headed "SEBI presents Samajh Se Investing Simple" (matched in title or
   // upper case, content-desc or text) with an "I Understand" accept control. Kept in sync with
   // pages/LoginPage.js's riskDisclosureHeading.
-  heading:   '//*[contains(@content-desc,"SEBI presents Samajh Se Investing Simple") or contains(@content-desc,"SEBI PRESENTS SAMAJH SE INVESTING SIMPLE") or contains(@text,"SEBI presents Samajh Se Investing Simple") or contains(@text,"SEBI PRESENTS SAMAJH SE INVESTING SIMPLE")]',
+  heading: '//*[contains(@content-desc,"SEBI presents Samajh Se Investing Simple") or contains(@content-desc,"SEBI PRESENTS SAMAJH SE INVESTING SIMPLE") or contains(@text,"SEBI presents Samajh Se Investing Simple") or contains(@text,"SEBI PRESENTS SAMAJH SE INVESTING SIMPLE")]',
   acceptBtn: '//*[contains(@content-desc,"I Understand") or contains(@text,"I Understand")]',
 };
 
 // Selectors used only by the Watchlist steps below (mirrors WatchlistPage's
 // internal SEL — kept local here since these aren't exposed by the page object).
 const WL_SEL = {
-  allTabs:      '//android.view.View[contains(@content-desc,"Tab ") and contains(@content-desc," of ")]',
-  searchInput:  '//android.widget.Button[@hint="Add or search stocks"]',
+  allTabs: '//android.view.View[contains(@content-desc,"Tab ") and contains(@content-desc," of ")]',
+  searchInput: '//android.widget.Button[@hint="Add or search stocks"]',
   searchResult: '//android.view.View[contains(@content-desc,"Quote Screen")]',
-  manageBtn:    '//*[contains(@content-desc,"Manage") or contains(@text,"Manage")]',
-  stockItems:   '//android.widget.ScrollView//android.view.View[contains(@content-desc,"NSE") or contains(@content-desc,"BSE")]',
+  manageBtn: '//*[contains(@content-desc,"Manage") or contains(@text,"Manage")]',
+  stockItems: '//android.widget.ScrollView//android.view.View[contains(@content-desc,"NSE") or contains(@content-desc,"BSE")]',
 };
 
 // No dedicated page object exists for this control yet — best-effort match on
@@ -198,7 +198,7 @@ async function assertOrDump(ok, dumpLabel, message) {
 
 // Presses the device back button, swallowing errors when there's nothing to go back to.
 async function safeBack() {
-  try { await driver.back(); } catch {}
+  try { await driver.back(); } catch { }
 }
 
 // Handles the biometric/PIN overlay if it appears; no-op if not present.
@@ -237,8 +237,8 @@ async function scrollToTabPosition(pos) {
 // NxtOption accordion, and how to tell it has loaded.
 const NXT_SCREENS = {
   'Strategy Builder': { tap: () => nxtOptionPage.tapStrategyBuilder(), loaded: t => nxtOptionPage.isStrategyBuilderLoaded(t) },
-  'IV Analysis':      { tap: () => nxtOptionPage.tapIvAnalysis(),      loaded: t => nxtOptionPage.isIvAnalysisLoaded(t) },
-  'OI Analysis':      { tap: () => nxtOptionPage.tapOiAnalysis(),      loaded: t => nxtOptionPage.isOiAnalysisLoaded(t) },
+  'IV Analysis': { tap: () => nxtOptionPage.tapIvAnalysis(), loaded: t => nxtOptionPage.isIvAnalysisLoaded(t) },
+  'OI Analysis': { tap: () => nxtOptionPage.tapOiAnalysis(), loaded: t => nxtOptionPage.isOiAnalysisLoaded(t) },
 };
 
 async function openNxtOptionScreen(label, screen) {
@@ -644,7 +644,7 @@ async function submitAndConfirmOrder(label, price, symbolName, expectedExchange)
     // Dismiss the still-open popup and back out to Watchlist before failing - so this
     // test fails cleanly on its own instead of leaving the app stuck on a confirmation
     // popup, which would otherwise cascade into every test that runs after it.
-    try { await driver.back(); await browser.pause(500); } catch {}
+    try { await driver.back(); await browser.pause(500); } catch { }
     await watchlistPage.goToWatchlist();
     expect.fail(`${label}: confirmation popup shows price ${confirmedPrice}, expected the lower circuit price ${price} - refusing to tap Confirm`);
   }
@@ -656,7 +656,7 @@ async function submitAndConfirmOrder(label, price, symbolName, expectedExchange)
   console.log(`  ℹ  Confirmation popup exchange: ${confirmDetails.Exchange}  (expected: ${expectedExchange})`);
   if (confirmDetails.Exchange !== expectedExchange) {
     await dumpScreen(`${label}: confirmation popup exchange mismatch`);
-    try { await driver.back(); await browser.pause(500); } catch {}
+    try { await driver.back(); await browser.pause(500); } catch { }
     await watchlistPage.goToWatchlist();
     expect.fail(`${label}: confirmation popup shows exchange ${confirmDetails.Exchange}, expected ${expectedExchange} - refusing to tap Confirm`);
   }
@@ -678,14 +678,25 @@ async function submitAndConfirmOrder(label, price, symbolName, expectedExchange)
     await browser.pause(1000);
   } else {
     console.log('  ℹ  Fast path — already back on the Quote screen. Closing it and using the bottom-nav Orders tab.');
-    try { await driver.back(); } catch {}
+    try { await driver.back(); } catch { }
     await browser.pause(500);
     await watchlistPage.goToWatchlist();
     await watchlistPage.tapNavOrders();
     await browser.pause(1500);
   }
 
-  const onOrdersScreen = await orderbookPage.isLoaded(8000);
+  let onOrdersScreen = await orderbookPage.isLoaded(8000);
+  if (!onOrdersScreen && onSlowPath) {
+    // The transient "Orderbook" button can vanish before/while it is tapped, leaving the app
+    // on the Quote screen (R37). Fall back to the bottom-nav Orders tab.
+    console.log('  ℹ  Orderbook button tap did not navigate - falling back to the bottom-nav Orders tab.');
+    try { await driver.back(); } catch { }
+    await browser.pause(500);
+    await watchlistPage.goToWatchlist();
+    await watchlistPage.tapNavOrders();
+    await browser.pause(1500);
+    onOrdersScreen = await orderbookPage.isLoaded(8000);
+  }
   console.log(`  ℹ  Landed on the Orderbook screen: ${onOrdersScreen}`);
   await assertOrDump(onOrdersScreen, `${label}: did not land on the Orderbook screen`, 'Should land on the Orderbook screen after confirming the order');
 
@@ -703,7 +714,7 @@ async function submitAndConfirmOrder(label, price, symbolName, expectedExchange)
   // comma grouping ("1,47,178.00"), so strip commas before comparing numerically.
   const isPlacedOrder = (r) => {
     const symbolMatch = symbolName && ((r.symbol && r.symbol.trim() === symbolName.trim()) || (r.raw && r.raw.includes(symbolName)));
-    const priceMatch  = r.price && Number(r.price.replace(/,/g, '')) === Number(price);
+    const priceMatch = r.price && Number(r.price.replace(/,/g, '')) === Number(price);
     return symbolMatch && priceMatch && /^BUY$/i.test(r.action || '');
   };
 
@@ -808,7 +819,7 @@ async function tapFirstMarketMover(marketTab, fallbackSubTab = 'Top Losers') {
 // watchlist tab strip). No dedicated page-object method exists for this row yet.
 async function swipeIndicesStrip(direction) {
   const { width, height } = await driver.getWindowRect();
-  const y  = Math.round(height * 0.17);
+  const y = Math.round(height * 0.17);
   const x1 = direction === 'right' ? Math.round(width * 0.80) : Math.round(width * 0.20);
   const x2 = direction === 'right' ? Math.round(width * 0.20) : Math.round(width * 0.80);
   await browser.action('pointer', { parameters: { pointerType: 'touch' } })
@@ -839,9 +850,9 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     if (RESUME_SESSION) {
       // Relaunch without clearing data — restores the existing login session instead
       // of running R2-R8 again.
-      try { await driver.terminateApp(process.env.APP_PACKAGE || 'com.iouring.globecapital'); } catch {}
+      try { await driver.terminateApp(process.env.APP_PACKAGE || 'com.iouring.globecapital'); } catch { }
       await browser.pause(500);
-      try { await driver.activateApp(process.env.APP_PACKAGE || 'com.iouring.globecapital'); } catch {}
+      try { await driver.activateApp(process.env.APP_PACKAGE || 'com.iouring.globecapital'); } catch { }
       await browser.pause(800);
       await handleBiometricIfNeeded(8000);
       await watchlistPage.goToWatchlist();
@@ -1000,7 +1011,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
           await browser.pause(300);
           console.log(`  ℹ  Tapped watchlist: "${name}"`);
           seen.add(name);
-        } catch {}
+        } catch { }
       }
       await watchlistPage._dismissANRIfPresent();
       const total = await watchlistPage.getTotalTabCount();
@@ -1035,7 +1046,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     this.timeout(15000);
     const results = await searchAndGetResults('HCL');
     let first = null;
-    try { if (results.length) first = ((await results[0].getAttribute('content-desc')) || '').split(/\n|&#10;/)[0].trim(); } catch {}
+    try { if (results.length) first = ((await results[0].getAttribute('content-desc')) || '').split(/\n|&#10;/)[0].trim(); } catch { }
     console.log(`  ℹ  "HCL" search results: ${results.length}${first ? `  |  first: ${first}` : ''}`);
     await assertOrDump(results.length > 0, 'R12: no search results for "HCL"', 'Searching "HCL" should list at least one result');
   });
@@ -1065,7 +1076,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
 
   it('R15: Print the list shown in Manage Watchlist', async function () {
     this.timeout(15000);
-    const src   = await driver.getPageSource();
+    const src = await driver.getPageSource();
     const descs = [...src.matchAll(/content-desc="([^"]{1,60})"/g)]
       .map(m => m[1].split(/\n|&#10;/)[0].trim())
       .filter(d => d.length > 0);
@@ -1217,10 +1228,10 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     await assertOrDump(quoteOpen, 'R23: Quote screen did not open', 'Quote screen should open after tapping a symbol');
     await expandQuoteScreen('R23');
 
-    const buyVisible  = await quotePage.isBuyButtonDisplayed();
+    const buyVisible = await quotePage.isBuyButtonDisplayed();
     const sellVisible = await quotePage.isSellButtonDisplayed();
     console.log(`  ℹ  Buy button visible: ${buyVisible}  |  Sell button visible: ${sellVisible}`);
-    await assertOrDump(buyVisible,  'R23: Buy button not found on Quote screen',  'Buy button should be visible on the Quote screen');
+    await assertOrDump(buyVisible, 'R23: Buy button not found on Quote screen', 'Buy button should be visible on the Quote screen');
     await assertOrDump(sellVisible, 'R23: Sell button not found on Quote screen', 'Sell button should be visible on the Quote screen');
 
     const buyTapped = await quotePage.tapBuyButton();
@@ -1565,7 +1576,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     // Pending-specific: bulk-action controls should be present, but never tapped.
     if (tab === 'pending') {
       const cancelAllVisible = await orderbookPage.isCancelAllVisible();
-      const convertVisible   = await orderbookPage.isConvertToMarketVisible();
+      const convertVisible = await orderbookPage.isConvertToMarketVisible();
       console.log(`  ℹ  Cancel All visible: ${cancelAllVisible}  |  Convert to Market visible: ${convertVisible}`);
       await assertOrDump(cancelAllVisible, `${label}: Cancel All button not found on Pending tab`, 'Cancel All should be visible when Pending orders exist');
       await assertOrDump(convertVisible, `${label}: Convert to Market button not found on Pending tab`, 'Convert to Market should be visible when Pending orders exist');
@@ -2309,7 +2320,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
       await ensureNxtOptionScreen('R54', 'IV Analysis');
       // IV Charts must be the default tab — checked before IVR-IVP Scan is tapped.
       const ivChartsSelected = await nxtOptionPage.getSelectedState('IV Charts');
-      const ivrSelected      = await nxtOptionPage.getSelectedState('IVR');
+      const ivrSelected = await nxtOptionPage.getSelectedState('IVR');
       console.log(`  ℹ  IV Charts selected: ${ivChartsSelected ?? 'unknown'}  |  IVR-IVP Scan selected: ${ivrSelected ?? 'unknown'}`);
       await assertOrDump(ivChartsSelected !== 'false' && ivrSelected !== 'true', 'R54: IV Charts is not the default tab',
         'IV Charts should be selected by default on IV Analysis (not IVR-IVP Scan)');
@@ -2476,9 +2487,9 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
       // Count from the sub-tab's label; if the label has no number, fall back to the
       // number of position rows the tab lists.
       const checkSubTab = async (name) => {
-        const rows       = await portfolioPage.getPositionRows();
+        const rows = await portfolioPage.getPositionRows();
         const labelCount = await portfolioPage.getPositionsSubTabCount(name);
-        const count      = labelCount ?? rows.length;
+        const count = labelCount ?? rows.length;
         console.log(`  ℹ  ${name} count: ${count} (${labelCount !== null ? 'from tab label' : 'from listed rows'}) | rows listed: ${rows.length}`);
         rows.forEach((r, i) => console.log(`     [${i}] ${r}`));
         if (count > 0) {
@@ -2510,7 +2521,7 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
       const allListed = today.rows.length === today.count && deriv.rows.length === deriv.count;
       if (allListed) {
         const derivKeys = new Set(deriv.rows.map(rowKey));
-        const todayFno  = today.rows.filter(r => derivKeys.has(rowKey(r)));
+        const todayFno = today.rows.filter(r => derivKeys.has(rowKey(r)));
         const todayOnly = today.rows.filter(r => !derivKeys.has(rowKey(r)));
         console.log(`  ℹ  Today rows also on Derivatives (today's F&O): ${todayFno.length} | Today-only (non-F&O): ${todayOnly.length}`);
         const expected = deriv.count + todayOnly.length;
