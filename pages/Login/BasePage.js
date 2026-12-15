@@ -160,6 +160,18 @@ class BasePage {
       .up().perform();
   }
 
+  // Taps a hamburger-drawer row that may sit below the fold: swipes the drawer up
+  // until the row is displayed (max `maxScrolls`), then taps it.
+  async scrollDrawerAndTap(selector, maxScrolls = 5) {
+    let visible = await this.isDisplayed(selector, 1500);
+    for (let i = 0; i < maxScrolls && !visible; i++) {
+      await this.swipeUp();
+      await browser.pause(400);
+      visible = await this.isDisplayed(selector, 1500);
+    }
+    return visible ? this.findAndTap(selector, 3000) : false;
+  }
+
   async scrollToElement(selector) {
     const el = await $(selector);
     await el.scrollIntoView();

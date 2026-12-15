@@ -21,7 +21,7 @@ class NewsPage extends BasePage {
     const hamburgerTapped = await this.findAndTap(SEL.hamburgerBtn, 5000);
     if (!hamburgerTapped) return false;
     await browser.pause(800);
-    return this.findAndTap(SEL.newsMenuItem, 5000);
+    return this.scrollDrawerAndTap(SEL.newsMenuItem);
   }
 
   async isLoaded(timeout = 8000) { return this.isDisplayed(SEL.header, timeout); }

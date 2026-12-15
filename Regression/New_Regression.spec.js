@@ -685,7 +685,18 @@ async function submitAndConfirmOrder(label, price, symbolName, expectedExchange)
     await browser.pause(1500);
   }
 
-  const onOrdersScreen = await orderbookPage.isLoaded(8000);
+  let onOrdersScreen = await orderbookPage.isLoaded(8000);
+  if (!onOrdersScreen && onSlowPath) {
+    // The transient "Orderbook" button can vanish before/while it is tapped, leaving the app
+    // on the Quote screen (R37). Fall back to the bottom-nav Orders tab.
+    console.log('  ℹ  Orderbook button tap did not navigate - falling back to the bottom-nav Orders tab.');
+    try { await driver.back(); } catch {}
+    await browser.pause(500);
+    await watchlistPage.goToWatchlist();
+    await watchlistPage.tapNavOrders();
+    await browser.pause(1500);
+    onOrdersScreen = await orderbookPage.isLoaded(8000);
+  }
   console.log(`  ℹ  Landed on the Orderbook screen: ${onOrdersScreen}`);
   await assertOrDump(onOrdersScreen, `${label}: did not land on the Orderbook screen`, 'Should land on the Orderbook screen after confirming the order');
 
