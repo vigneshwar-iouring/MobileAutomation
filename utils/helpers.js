@@ -1,6 +1,6 @@
 // No .dev suffix - matches the app package actually installed on this repo's real device
 // (see config/appium.config.js), not the Clone project's separate dev-build package.
-const APP_ID       = process.env.APP_PACKAGE  || 'com.iouring.globecapital';
+const APP_ID       = require('../config/app.config').APP_PACKAGE;
 
 // Dismisses any Android permission popup by tapping the most permissive option.
 async function handlePermissionDialog() {

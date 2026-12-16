@@ -1,6 +1,7 @@
 const { config: baseConfig } = require('./wdio.base.conf');
 const { handlePermissionDialog } = require('../utils/helpers');
 const { androidCaps } = require('./caps.android');
+const { APP_PACKAGE } = require('./app.config');
 const path = require('path');
 
 exports.config = {
@@ -14,7 +15,7 @@ exports.config = {
     maxInstances: 1, // single physical device - no parallel sessions
     ...androidCaps,
     // Grant POST_NOTIFICATIONS at session start so no runtime dialog blocks tests.
-    'appium:permissions': `{"${process.env.APP_PACKAGE || 'com.iouring.globecapital'}": {"POST_NOTIFICATIONS": "allow"}}`,
+    'appium:permissions': `{"${APP_PACKAGE}": {"POST_NOTIFICATIONS": "allow"}}`,
   }],
 
   beforeEach: async function () {

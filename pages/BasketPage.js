@@ -524,7 +524,8 @@ class BasketPage extends BasePage {
             side: field(raw, /Side:\s*([a-zA-Z]+)/),
             name: field(raw, /Name:\s*([^,]+)/),
             exchange: field(raw, /Exchange:\s*([A-Z]+)/),
-            product: field(raw, /Product type:\s*([a-zA-Z]+)/),
+            // The app emits the Dart enum string ("ProductTypeValue.delivery"); keep only the value.
+            product: field(raw, /Product type:\s*(?:[a-zA-Z]+\.)?([a-zA-Z]+)/),
             orderType: field(raw, /Order type:\s*([a-zA-Z]+)/),
         }));
     }
