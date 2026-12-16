@@ -2,6 +2,7 @@
 // Clone project's PIXEL_9A/PIXEL_4A list, so DEVICE_TYPE matches the same "real"/
 // "real1"/"emulator" values every other test in this repo already uses.
 const devices = require('./devices.config');
+const { APP_PACKAGE, APP_ACTIVITY } = require('./app.config');
 
 const deviceType = process.env.DEVICE_TYPE || 'real';
 const device = devices[deviceType];
@@ -17,8 +18,8 @@ const androidCaps = {
   'appium:deviceName': device.deviceName,
   // No .dev suffix - matches the app package already proven to work against the real
   // device elsewhere in this repo (config/appium.config.js), not Clone's appPackage default.
-  'appium:appPackage': process.env.APP_PACKAGE || 'com.iouring.globecapital',
-  'appium:appActivity': process.env.APP_ACTIVITY || 'com.iouring.globecapital.MainActivity',
+  'appium:appPackage': APP_PACKAGE,
+  'appium:appActivity': APP_ACTIVITY,
   'appium:noReset': device.noReset,
   'appium:autoGrantPermissions': true,
   'appium:newCommandTimeout': 300,

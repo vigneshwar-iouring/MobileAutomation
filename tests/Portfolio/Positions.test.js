@@ -324,6 +324,16 @@ async function checkPosition(portfolio, subTab, raw, { executedToday, dumpName }
     } else {
         console.error(`FAIL: ${symbol} buy / sell order not determined - Buy Qty, Sell Qty and Qty not read`);
     }
+    // Exited position: the app greys the row out (not exposed to automation, so not checked by colour).
+    // What is checked: the row reads Quantity 0, and the sheet's Buy Qty = Sell Qty. An open position
+    // has a non-zero row Quantity and Buy Qty != Sell Qty.
+    const rowQty = row.qty ? row.qty.value : null;
+    if (side === 'closed') {
+        if (bothRead) console.log(`${symbol} exited position - Buy Qty ${buyQ} = Sell Qty ${sellQ} on the quote: ${verdict(buyQ === sellQ)}`);
+        console.log(`${symbol} exited position - row Quantity ${rowQty ?? 'n/a'} (greyed out in the app): ${verdict(rowQty === 0)}`);
+    } else if (side === 'buy' || side === 'sell') {
+        if (rowQty != null) console.log(`${symbol} open position - row Quantity ${rowQty} is not 0: ${verdict(rowQty !== 0)}`);
+    }
     if (side !== 'closed') console.log(`${symbol} SQUARE OFF shown: ${verdict(b.squareOff)}`);
     else console.log(`${symbol} SQUARE OFF ${b.squareOff ? 'shown' : 'not shown'} (position closed)`);
     if (executedToday) console.log(`${symbol} CONVERT shown (executed today): ${verdict(b.convert)}`);
@@ -774,6 +784,14 @@ async function checkCumulativePnl(portfolio, no, name, rows, results) {
     const sum = round2(read.reduce((t, r) => t + r.pnl, 0));
     const matched = near(first.value, sum, tol);
     console.log(`Cumulative P&L ${fmt(first.value)} vs sum of the symbols' P&L as read on their sheets (${symbols(read.map(r => r.pnl))}) = ${fmt(sum)}: ${matched ? valueVerdict(first.value, sum, tol) : pricesMayTick() ? `differs by ${fmt(round2(first.value - sum))} - prices streamed between the reads, re-checking on a snapshot` : valueVerdict(first.value, sum, tol)}`);
+    // An exited position's (realised) P&L stays in the overall P&L - it is part of the sum above.
+    const exited = read.filter(r => r.side === 'closed');
+    if (exited.length) {
+        const exitedSum = round2(exited.reduce((t, r) => t + r.pnl, 0));
+        const openSum = round2(sum - exitedSum);
+        const open = read.filter(r => r.side !== 'closed');
+        console.log(`${name} overall P&L ${fmt(first.value)} vs Open Position P&L (${open.map(r => `${r.symbol} ${fmt(r.pnl)}`).join(' + ') || 'none'}) = ${fmt(openSum)} + Exited Position P&L (${exited.map(r => `${r.symbol} ${fmt(r.pnl)}`).join(' + ')}) = ${fmt(exitedSum)} -> ${fmt(sum)}: ${matched ? valueVerdict(first.value, sum, tol) : 'see the comparison above'}`);
+    }
     if (read.every(r => r.computedPnl != null)) {
         const calc = round2(read.reduce((t, r) => t + r.computedPnl, 0));
         console.log(`Sum of the calculated P&L = ${fmt(calc)} (each symbol's own P&L check is reported on its sheet above)`);

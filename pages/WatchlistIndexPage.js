@@ -940,13 +940,13 @@ class WatchlistIndexPage extends BasePage {
     // DISCARD reverts to the pre-edit set and lands back on the plain "All Indices" screen (edit
     // mode exited), while CHANGE commits it.
     async clickDiscardChanges(timeout = 5000) {
-        await this.click('android=new UiSelector().description("DISCARD")', timeout);
-        console.log('Clicked DISCARD');
+        await this.click('android=new UiSelector().description("No")', timeout);
+        console.log('Clicked No');
     }
 
     async clickSaveChanges(timeout = 5000) {
-        await this.click('android=new UiSelector().description("CHANGE")', timeout);
-        console.log('Clicked CHANGE (save)');
+        await this.click('android=new UiSelector().description("Yes")', timeout);
+        console.log('Clicked CHANGE (Yes)');
     }
 
     // Reads the indices currently added to the watchlist from the "All Indices" screen's own

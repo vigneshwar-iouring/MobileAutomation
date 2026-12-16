@@ -18,6 +18,7 @@
  */
 
 const { expect } = require('chai');
+const { APP_PACKAGE } = require('../config/app.config');
 const loginPage = require('../pages/Login/LoginPage');
 const otpPage = require('../pages/Login/OTPPage');
 const enableSecurePage = require('../pages/Login/EnableSecurePage');
@@ -850,9 +851,9 @@ describe('Regression: Login & Authentication Flow — Globe Capital Dev', () => 
     if (RESUME_SESSION) {
       // Relaunch without clearing data — restores the existing login session instead
       // of running R2-R8 again.
-      try { await driver.terminateApp(process.env.APP_PACKAGE || 'com.iouring.globecapital'); } catch { }
+      try { await driver.terminateApp(APP_PACKAGE); } catch { }
       await browser.pause(500);
-      try { await driver.activateApp(process.env.APP_PACKAGE || 'com.iouring.globecapital'); } catch { }
+      try { await driver.activateApp(APP_PACKAGE); } catch { }
       await browser.pause(800);
       await handleBiometricIfNeeded(8000);
       await watchlistPage.goToWatchlist();
