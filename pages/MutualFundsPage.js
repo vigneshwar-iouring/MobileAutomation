@@ -122,7 +122,7 @@ class MutualFundsPage extends BasePage {
         // cards elsewhere end in "Double tap to view details" instead.
         this.nfoCard = 'android=new UiSelector().descriptionContains("Open Date")';
         this.oneTimeButton = 'android=new UiSelector().descriptionContains("One Time button")';
-        this.startSipButton = 'android=new UiSelector().descriptionContains("Start Systematic Investment Plan")';
+        this.startSipButton = 'android=new UiSelector().descriptionContains("Start Systematic Investment Plan button")';
         this.submitButton = 'android=new UiSelector().description("SUBMIT")';
 
         this.exploreTab = 'android=new UiSelector().descriptionContains("Explore")';
@@ -1311,10 +1311,23 @@ class MutualFundsPage extends BasePage {
     async clickStartSipButtonIfApplicable(timeout = 4000) {
         try {
             await this.click(this.startSipButton, timeout);
+            // The tap itself always "succeeds" (the button reports enabled even when the fund has
+            // no SIP), so confirm the SIP order pad really opened - its amount field is the signal
+            // (same wait as getOrderPadAmount, since the pad's Auto Pay section loads slowly).
+            // If it never shows up, throw so the catch below treats SIP as not applicable.
+            await this.findElement(this.amountInput, 9000);
             console.log('Opened Systematic Investment Plan order pad');
             return true;
         } catch (err) {
-            console.log('Start SIP is not applicable for this fund (not clickable) - skipping');
+            console.log('Start SIP is not applicable for this fund (order pad did not open) - skipping');
+            // Normally still on the fund detail screen (the tap did nothing) - only press Back if
+            // something else opened over it, otherwise Back would leave the fund page.
+            const stillOnDetail = await this.findElement('android=new UiSelector().descriptionContains("NAV as on")', 2000)
+                .then(() => true, () => false);
+            if (!stillOnDetail) {
+                await this.driver.back().catch(() => { });
+                await this.pause(1000);
+            }
             return false;
         }
     }
@@ -1411,8 +1424,17 @@ class MutualFundsPage extends BasePage {
             return result;
         } catch (err) {
             console.log(`Start SIP did not open a usable order pad for this fund (${err.message}) - skipping`);
+            // For funds where Start SIP isn't applicable, tapping it does nothing (the button still
+            // reports enabled), so the app is still on the fund detail screen - pressing Back here
+            // would navigate AWAY from it. Only back out if the detail screen is no longer showing.
+            const navAsOn = 'android=new UiSelector().descriptionContains("NAV as on")';
+            const onDetail = () => this.findElement(navAsOn, 2000).then(() => true, () => false);
+            if (await onDetail()) {
+                console.log('Still on fund detail screen - Start SIP not applicable for this fund, skipping');
+                return null;
+            }
             await this.driver.back().catch(() => { });
-            await this.pause(800);
+            await this.pause(1000);
             return null;
         }
     }
