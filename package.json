@@ -11,7 +11,11 @@
     "login:emulator": "cross-env DEVICE_TYPE=emulator node tests/login.test.js",
     "ncforgotpwd": "cross-env DEVICE_TYPE=real     node tests/NCforgotpassword.js",
     "ncforgotpwd:emulator": "cross-env DEVICE_TYPE=emulator node tests/NCforgotpassword.js",
-    "test:regression": "wdio run ./config/wdio.android.conf.js --spec ./Regression/New_Regression.spec.js"
+    "test:regression": "wdio run ./config/wdio.android.conf.js --spec ./Regression/New_Regression.spec.js",
+    "sanity:bod": "wdio run ./config/wdio.android.conf.js --spec ./MorningSanityCheck/Sanity.test.js --mochaOpts.grep \"BOD Sanity Check\"",
+    "sanity:index": "wdio run ./config/wdio.android.conf.js --spec ./MorningSanityCheck/Sanity.test.js --mochaOpts.grep \"Index Streaming Check\"",
+    "sanity:symbols": "wdio run ./config/wdio.android.conf.js --spec ./MorningSanityCheck/Sanity.test.js --mochaOpts.grep \"Symbols Streaming Check\"",
+    "sanity": "wdio run ./config/wdio.android.conf.js --spec ./MorningSanityCheck/Sanity.test.js"
   },
   "dependencies": {
     "googleapis": "^144.0.0",

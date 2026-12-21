@@ -173,6 +173,14 @@ class BasketPage extends BasePage {
   }
 
   async closeBasketDetail() { return this.findAndTap(SEL.closeBtn, 3000); }
+
+  // "Basket Orders" row in the hamburger drawer (content-desc "Basket Orders\nPlace Multiple
+  // Orders in one go") - lands on the same Basket tab as Orders -> Basket.
+  async openBasketOrdersFromMenu() {
+    if (!(await this.findAndTap('//*[contains(@content-desc,"Hamburger") or contains(@content-desc,"hamburger")]', 5000))) return false;
+    await browser.pause(800);
+    return this.scrollDrawerAndTap('//*[starts-with(@content-desc,"Basket Orders")]');
+  }
 }
 
 module.exports = new BasketPage();

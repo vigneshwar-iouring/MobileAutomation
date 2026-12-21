@@ -716,6 +716,92 @@ class WatchlistPage extends BasePage {
   async scrollToTop(swipes = 5) {
     for (let i = 0; i < swipes; i++) { await this.swipeDown(); await browser.pause(100); }
   }
+
+  // ── Indices strip -> "Add Indices" -> All Indices screen ───────────────────────
+  // The strip is ONE custom-drawn horizontal scroller: every index card and the trailing
+  // "Add Indices" chip live inside a single accessibility node whose content-desc updates as it
+  // scrolls (ported from the DriverManager stack's WatchlistIndexPage). "Add Indices" is merged
+  // into the last real card's desc once scrolled fully into view, drawn ~80% across that node.
+  // The strip also resets its own scroll position on price refresh, so the tap always uses the
+  // node just found, and a miss redoes the whole scroll-detect-tap cycle.
+
+  async _findIndicesStrip(timeout = 5000) {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const strip = (await this.getDescribedNodes())
+        .find(n => /^Index .+\. Last traded price/.test(n.desc) || /Add Indices/i.test(n.desc));
+      if (strip) return strip;
+      await browser.pause(300);
+    }
+    return null;
+  }
+
+  // Drags across most of the screen width, not the node's own bounds (too short to register).
+  async _swipeIndicesStripLeft() {
+    const strip = await this._findIndicesStrip();
+    if (!strip) throw new Error('Could not locate the indices strip to scroll');
+    const y = Math.round((strip.y1 + strip.y2) / 2);
+    const { width } = await browser.getWindowSize();
+    await browser.action('pointer', { parameters: { pointerType: 'touch' } })
+      .move({ duration: 0, x: Math.round(width * 0.95), y })
+      .down().move({ duration: 400, x: Math.round(width * 0.05), y }).up().perform();
+  }
+
+  // Scrolls until the visible set of index names stops changing (the strip can't go further),
+  // returning the node whose desc contains "Add Indices" (or null).
+  async _scrollToAddIndicesNode(maxScrolls = 10) {
+    let previous = null;
+    for (let i = 0; i < maxScrolls; i++) {
+      const nodes = await this.getDescribedNodes();
+      const names = nodes.filter(n => /^Index /.test(n.desc)).map(n => n.desc.split('.')[0]).join('|');
+      if (names === previous) return nodes.find(n => /Add Indices/i.test(n.desc)) || null;
+      previous = names;
+      await this._swipeIndicesStripLeft();
+      await browser.pause(300);
+    }
+    return (await this.getDescribedNodes()).find(n => /Add Indices/i.test(n.desc)) || null;
+  }
+
+  async isAllIndicesScreenLoaded(timeout = 5000) {
+    return this.pollUntil(async () => (await this.getDescribedNodes()).some(n => n.desc === 'All Indices'), timeout, 400);
+  }
+
+  // Returns true once the "All Indices" screen is open.
+  async tapAddIndices(maxAttempts = 5) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const node = await this._scrollToAddIndicesNode();
+      if (!node) return false;
+      await this.tapAt(node.x1 + 0.80 * (node.x2 - node.x1), (node.y1 + node.y2) / 2);
+      await browser.pause(1000);
+      if (await this.isAllIndicesScreenLoaded(1500)) return true;
+      console.log('  ⚠  Tap missed "Add Indices" (strip likely auto-reset) - retrying...');
+      // A miss can land on an index card and open its Quote - back out before retrying.
+      if (!(await this.getDescribedNodes()).some(n => /^Index .+\. Last traded price/.test(n.desc))) {
+        try { await driver.back(); } catch {}
+        await browser.pause(500);
+      }
+    }
+    return false;
+  }
+
+  // Index names listed on the All Indices screen.
+  async getAllIndicesNames() {
+    return (await this.getDescribedNodes())
+      .filter(n => /^Index .+\. Last traded price/.test(n.desc))
+      .map(n => n.desc.match(/^Index (.+?)\./)[1]);
+  }
+
+  // The NSE/BSE toggle exposes no selected state, so BSE being active is inferred from the list:
+  // BSE-filtered entries are named "BSE ..." (the one pinned exception, "BSE 100", can appear
+  // regardless of the active filter).
+  async isBseFilterSelected() {
+    return (await this.getAllIndicesNames()).some(n => n.startsWith('BSE ') && n !== 'BSE 100');
+  }
+
+  // Taps the NSE or BSE toggle; returns true if the tap landed.
+  async tapIndexExchange(exchange) {
+    return this.findAndTap(`android=new UiSelector().description("${exchange}")`, 5000);
+  }
 }
 
 module.exports = new WatchlistPage();
