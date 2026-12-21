@@ -140,6 +140,43 @@ class BasePage {
     return results;
   }
 
+
+  // ── Page-source helpers ─────────────────────────────────────────────────────
+
+  // Every node with a content-desc as { desc, x1, y1, x2, y2 } (XML entities decoded, line
+  // breaks kept as \n). For Compose screens that merge several values into one node (the
+  // indices strip, search rows) where per-element selectors don't map to real widgets.
+  async getDescribedNodes() {
+    const src = await driver.getPageSource();
+    const unescape = s => s.replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const nodes = [];
+    for (const tag of src.match(/<[A-Za-z.]+\s[^>]*>/g) || []) {
+      const desc = (tag.match(/content-desc="([^"]*)"/) || [])[1];
+      const b = tag.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+      if (!desc || !b) continue;
+      const [x1, y1, x2, y2] = b.slice(1).map(Number);
+      nodes.push({ desc: unescape(desc), x1, y1, x2, y2 });
+    }
+    return nodes;
+  }
+
+  // Short-lived toasts vanish from the accessibility tree within a second or so, so this
+  // polls the raw page source rather than waiting on an element.
+  async waitForToast(text, { timeout = 3000, interval = 150 } = {}) {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      try { if ((await driver.getPageSource()).includes(text)) return true; } catch {}
+      await browser.pause(interval);
+    }
+    return false;
+  }
+
+  async tapAt(x, y) {
+    await browser.action('pointer', { parameters: { pointerType: 'touch' } })
+      .move({ duration: 0, x: Math.round(x), y: Math.round(y) })
+      .down().pause(80).up().perform();
+  }
+
   // ── Scroll / swipe ──────────────────────────────────────────────────────────
 
   async swipeUp() {

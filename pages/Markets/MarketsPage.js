@@ -838,6 +838,66 @@ class MarketsPage extends BasePage {
     } catch {}
     return this.findAndTap(SEL.seeAllBtn, 4000);
   }
+
+  // ── Global search (Markets "Search Globe" bar) ─────────────────────────────
+  // Same flow the DriverManager stack's MarketsPage proves out: the bar is a Button with only a
+  // hint; the search screen is recognised by its segment chips; the field takes real key events
+  // only while focused; result rows read "SYMBOL\n..., Double tap to open Quote Screen." and are
+  // tapped by bounds.
+
+  async openGlobalSearch(timeout = 8000) {
+    const bar = '//android.widget.Button[@hint="Search Globe" or @hint="Search for Stocks & Derivatives"]';
+    const open = () => this.isGlobalSearchOpen(timeout);
+    await this.findAndTap(bar, timeout);
+    if (await open()) return true;
+    // Compose sometimes ignores the accessibility click - retry with a coordinate tap.
+    try {
+      const el = await $(bar);
+      if (await el.isDisplayed()) {
+        const { x, y } = await el.getLocation();
+        const { width, height } = await el.getSize();
+        await this.tapAt(x + width / 2, y + height / 2);
+      }
+    } catch {}
+    return open();
+  }
+
+  async isGlobalSearchOpen(timeout = 2000) {
+    return this.isDisplayed('//*[@content-desc="Cancel" or (@content-desc="STOCK" and following-sibling::*[@content-desc="F&O"])]', timeout);
+  }
+
+  async typeInGlobalSearch(query) {
+    const field = 'android=new UiSelector().className("android.widget.Button").instance(0)';
+    await this.findAndTap(field, 5000);
+    await browser.pause(300);
+    for (const ch of query) { await driver.keys(ch); await browser.pause(60); }
+    try { return ((await (await $(field)).getAttribute('text')) || '') === query; } catch { return false; }
+  }
+
+  // Rows as { symbol, node } - waits for a first row containing every word of `query` so the
+  // previous search's list isn't read.
+  async getGlobalSearchResults(query, timeout = 6000) {
+    const words = query.toUpperCase().split(/\s+/);
+    const symbolOf = d => d.split('\n')[0].replace(/,\s*(Double tap|Add Watchlist)[\s\S]*$/i, '').trim();
+    let results = [];
+    const deadline = Date.now() + timeout;
+    do {
+      results = (await this.getDescribedNodes())
+        .filter(n => n.desc.includes('Double tap to open Quote Screen'))
+        .map(n => ({ symbol: symbolOf(n.desc), node: n }));
+      if (results.length && words.every(w => results[0].symbol.toUpperCase().includes(w))) break;
+      await browser.pause(500);
+    } while (Date.now() < deadline);
+    return results;
+  }
+
+  // Taps the `position`-th (1-based) result; returns its symbol, or null when there is none.
+  async tapGlobalSearchResult(results, position = 1) {
+    const r = results[position - 1];
+    if (!r) return null;
+    await this.tapAt((r.node.x1 + r.node.x2) / 2, (r.node.y1 + r.node.y2) / 2);
+    return r.symbol;
+  }
 }
 
 module.exports = new MarketsPage();

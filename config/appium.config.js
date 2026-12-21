@@ -10,7 +10,7 @@ const prod = "com.globecapital.prod";
 
 //Activity names for different environments
 const betaActivity = "com.iouring.globecapital.MainActivity";
-const prodActivity = "com.globecapital.MainActivity";
+const prodActivity = "com.iouring.globecapital.MainActivity";
 
 if (!device) {
     throw new Error(`Unknown DEVICE_TYPE "${deviceType}". Use "real" or "emulator".`);
@@ -23,8 +23,8 @@ const capabilities = {
     'appium:automationName': 'UiAutomator2',
     'appium:deviceName': device.deviceName,
     'appium:udid': device.udid,
-    'appium:appPackage': prod,
-    'appium:appActivity': prodActivity,
+    'appium:appPackage': beta,
+    'appium:appActivity': betaActivity,
     'appium:noReset': device.noReset,
     'appium:newCommandTimeout': 60,
     'appium:waitForIdleTimeout': 1000,
